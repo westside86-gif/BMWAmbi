@@ -288,7 +288,10 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
         let current = attempt
         let pause: Double = selected > AmbientColor.test ? 1.5 : 0
         for (i, frame) in list.enumerated() {
-            queue.asyncAfter(deadline: .now() + 0.12 * Double(i) + (i == 0 ? 0 : 0.2) + (i == list.count - 1 ? pause : 0)) { [weak self] in
+            var delay: Double = 0.12 * Double(i)
+            if i > 0 { delay += 0.2 }
+            if i == list.count - 1 { delay += pause }
+            queue.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard self?.attempt == current, self?.done != nil else { return }
                 p.writeValue(Data(frame), for: target, type: .withoutResponse)
             }
