@@ -15,8 +15,14 @@ struct AmbientColor: Identifiable {
         AmbientColor(id: 2, r: 0, g: 140, b: 255),    // Hellblau
         AmbientColor(id: 3, r: 0, g: 0, b: 255),      // Blau
         AmbientColor(id: 4, r: 255, g: 255, b: 255),  // Weiß
-        AmbientColor(id: 5, r: 150, g: 0, b: 255)     // Lila
+        AmbientColor(id: 5, r: 150, g: 0, b: 255),    // Lila
+        AmbientColor(id: 7, r: 255, g: 200, b: 0),    // Gelb
+        AmbientColor(id: 8, r: 0, g: 255, b: 0)       // Grün
     ]
+    // Reihenfolge im Farbstreifen des Widgets
+    static var strip: [AmbientColor] {
+        [1, 0, 7, 8, 2, 3, 5, 4].compactMap { id in all.first { $0.id == id } }
+    }
     static let off = 6
 }
 
@@ -71,6 +77,28 @@ struct Slant: Shape {
                     CGPoint(x: r.maxX - lean, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)])
         p.closeSubpath()
         return p
+    }
+}
+
+// Innenraum des E92; die Lichtebene wird in der gewählten Farbe darübergelegt
+struct InteriorView: View {
+    let selected: Int?
+
+    var body: some View {
+        if let photo = UIImage(named: "innenraum.jpg") {
+            Image(uiImage: photo).resizable().scaledToFit()
+                .overlay { light }
+                .compositingGroup()
+        }
+    }
+
+    @ViewBuilder private var light: some View {
+        if let chosen = AmbientColor.all.first(where: { $0.id == selected }),
+           let layer = UIImage(named: "licht.png") {
+            Image(uiImage: layer).renderingMode(.template).resizable()
+                .foregroundStyle(chosen.color)
+                .blendMode(.plusLighter)
+        }
     }
 }
 

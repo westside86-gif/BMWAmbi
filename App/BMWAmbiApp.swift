@@ -77,25 +77,3 @@ struct AmbiView: View {
         }
     }
 }
-
-// Innenraum des E92; die Lichtebene wird in der gewählten Farbe darübergelegt
-struct InteriorView: View {
-    let selected: Int?
-
-    var body: some View {
-        if let photo = UIImage(named: "innenraum.jpg") {
-            Image(uiImage: photo).resizable().scaledToFit()
-                .overlay { light }
-                .compositingGroup()
-        }
-    }
-
-    @ViewBuilder private var light: some View {
-        if let chosen = AmbientColor.all.first(where: { $0.id == selected }),
-           let layer = UIImage(named: "licht.png") {
-            Image(uiImage: layer).renderingMode(.template).resizable()
-                .foregroundStyle(chosen.color)
-                .blendMode(.plusLighter)
-        }
-    }
-}

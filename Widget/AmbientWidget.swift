@@ -7,7 +7,7 @@ struct AmbientWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "BMWAmbi", provider: AmbientProvider()) { entry in
             AmbientView(selected: entry.selected)
-                .containerBackground(Color(red: 14 / 255, green: 16 / 255, blue: 20 / 255), for: .widget)
+                .containerBackground(Color.black, for: .widget)
         }
         .configurationDisplayName("Ambiente")
         .description("Farbe der Ambientebeleuchtung wählen")
@@ -32,33 +32,32 @@ struct AmbientProvider: TimelineProvider {
     }
 }
 
-// Schräge Farbbalken oben und unten, leuchtender Strich in der Mitte
+// Innenraum oben, darunter der Farbstreifen (im Widget geht nur Tippen, kein Schieben)
 struct AmbientView: View {
     let selected: Int?
 
     var body: some View {
-        VStack(spacing: 4) {
-            row(0)
-            GlowLine(selected: selected)
+        VStack(spacing: 6) {
+            InteriorView(selected: selected)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            row(3)
+            HStack(spacing: 0) {
+                ForEach(AmbientColor.strip) { item in
+                    Button(intent: AmbientIntent(color: item.id)) {
+                        Rectangle().fill(item.color)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 34)
+                            .overlay(Rectangle().stroke(Color.black, lineWidth: selected == item.id ? 3 : 0))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 8))
             Button(intent: AmbientIntent(color: AmbientColor.off)) {
                 Text("AUS").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 22)
                     .background(Slant().fill(Color.white.opacity(0.25)))
             }
             .buttonStyle(.plain)
-        }
-    }
-
-    private func row(_ start: Int) -> some View {
-        HStack(spacing: 2) {
-            ForEach(AmbientColor.all[start ..< start + 3]) { item in
-                Button(intent: AmbientIntent(color: item.id)) {
-                    Slant().fill(item.color).frame(maxWidth: .infinity).frame(height: 36)
-                }
-                .buttonStyle(.plain)
-            }
         }
     }
 }
