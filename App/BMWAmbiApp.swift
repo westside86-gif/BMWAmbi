@@ -15,6 +15,7 @@ struct AmbiView: View {
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
+        ScrollView {
         VStack(alignment: .leading, spacing: 10) {
             header
             InteriorView(selected: selected)
@@ -28,7 +29,6 @@ struct AmbiView: View {
                 if !editing { send(UserDefaults.standard.object(forKey: "lastColor") as? Int ?? 4) }
             }
             .tint(Color(red: 0.31, green: 0.70, blue: 1.0))
-            Spacer(minLength: 0)
             Button { send(AmbientColor.off) } label: {
                 Text("AUS").font(.system(size: 20, weight: .bold))
                     .frame(maxWidth: .infinity, minHeight: 54)
@@ -36,6 +36,7 @@ struct AmbiView: View {
             }
             Text(message).font(.footnote).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
+            zoneTest
             DisclosureGroup("Protokoll") {
                 Text(AmbientStore.check + "\n" + (log.isEmpty ? "Noch nichts gesendet" : log))
                     .font(.caption2.monospaced()).foregroundStyle(.secondary)
@@ -43,12 +44,29 @@ struct AmbiView: View {
             }
             .font(.footnote).tint(.secondary)
         }
+        }
         .buttonStyle(.plain)
         .foregroundStyle(.white)
         .padding(18)
         .background(Color.black.ignoresSafeArea())
         // Farbe kann auch im Widget geändert worden sein
         .onChange(of: phase) { selected = AmbientStore.color }
+    }
+
+    private var zoneTest: some View {
+        DisclosureGroup("Zonen-Test") {
+            Text("Erst wird alles blau. Wird danach nur EIN Teil rot, merk dir die Nummer.")
+                .font(.caption).foregroundStyle(.secondary)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 8) {
+                ForEach(1...12, id: \.self) { number in
+                    Button { send(AmbientColor.test + number) } label: {
+                        Text("\(number)").font(.headline).frame(maxWidth: .infinity, minHeight: 40)
+                            .background(Slant().fill(Color.white.opacity(0.18)))
+                    }
+                }
+            }
+        }
+        .font(.footnote).tint(.secondary)
     }
 
     private var header: some View {
@@ -86,7 +104,7 @@ struct AmbiView: View {
         message = "Sende..."
         Task { @MainActor in
             let ok = await LightController.shared.send(color)
-            if ok { selected = color }
+            if ok && color < AmbientColor.test { selected = color }
             message = ok ? "Gesendet" : "Beleuchtung nicht gefunden"
         }
     }

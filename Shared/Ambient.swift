@@ -26,6 +26,7 @@ struct AmbientColor: Identifiable {
     static let off = 6
     static let dimmer = 100     // Knopf "−" im Widget
     static let brighter = 101   // Knopf "+" im Widget
+    static let test = 200       // 201...212: Zonen-Test
 }
 
 // Zuletzt gesendete Farbe, für App und Widget gemeinsam (über eine App-Gruppe)
@@ -151,6 +152,18 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
     }
 
     // Das Steuergerät kennt je nach Ausgang den 7B- oder den 7E-Rahmen, deshalb beide
+    // Zonen-Test (geraten): erst alles blau, dann Rot mit einer Zonen-Nummer an einer freien Stelle
+    private func testCommands(_ number: Int) -> [[UInt8]] {
+        var list = commands(2)
+        let zone = UInt8((number - 1) % 4 + 1)
+        switch (number - 1) / 4 {
+        case 0: list.append([0x7B, 0xFF, 0x07, 0xFF, 0x00, 0x00, 0x00, zone, 0xBF])
+        case 1: list.append([0x7B, 0xFF, 0x07, 0xFF, 0x00, 0x00, zone, 0xFF, 0xBF])
+        default: list.append([0x7E, 0xFF, 0x05, 0x03, 0xFF, 0x00, 0x00, zone, 0xEF])
+        }
+        return list
+    }
+
     private func commands(_ index: Int) -> [[UInt8]] {
         let c = AmbientColor.all.first { $0.id == index }
         // Helligkeit: die Farbwerte kleiner rechnen
@@ -180,8 +193,8 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
             store.set(min(max(level + step, 25), 100), forKey: "brightness")
             color = store.object(forKey: "lastColor") as? Int ?? 4
         }
-        if color != AmbientColor.off { store.set(color, forKey: "lastColor") }
-        frames = commands(color)
+        if color != AmbientColor.off && color < AmbientColor.test { store.set(color, forKey: "lastColor") }
+        frames = color > AmbientColor.test ? testCommands(color - AmbientColor.test) : commands(color)
         UserDefaults.standard.removeObject(forKey: "ambientLog")
         note("Start, Farbe \(color)")
         selected = color
@@ -273,18 +286,21 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
         note("Kanäle: " + (s.characteristics ?? []).map(\.uuid.uuidString).joined(separator: ", "))
         let list = frames
         let current = attempt
+        let pause: Double = selected > AmbientColor.test ? 1.5 : 0
         for (i, frame) in list.enumerated() {
-            queue.asyncAfter(deadline: .now() + 0.12 * Double(i) + (i == 0 ? 0 : 0.2)) { [weak self] in
+            queue.asyncAfter(deadline: .now() + 0.12 * Double(i) + (i == 0 ? 0 : 0.2) + (i == list.count - 1 ? pause : 0)) { [weak self] in
                 guard self?.attempt == current, self?.done != nil else { return }
                 p.writeValue(Data(frame), for: target, type: .withoutResponse)
             }
         }
-        queue.asyncAfter(deadline: .now() + 0.12 * Double(list.count) + 0.5) { [weak self] in
+        queue.asyncAfter(deadline: .now() + 0.12 * Double(list.count) + 0.5 + pause) { [weak self] in
             guard let self, self.attempt == current, self.done != nil else { return }
             UserDefaults.standard.set(p.identifier.uuidString, forKey: self.key)
             self.note("\(list.count) Befehle gesendet")
-            AmbientStore.color = self.selected
-            WidgetCenter.shared.reloadAllTimelines()
+            if self.selected < AmbientColor.test {
+                AmbientStore.color = self.selected
+                WidgetCenter.shared.reloadAllTimelines()
+            }
             self.finish(true)
         }
     }
