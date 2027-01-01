@@ -12,7 +12,7 @@ struct AmbiView: View {
     @State private var message = "LED LAMP vorher schließen"
     @AppStorage("ambientLog") private var log = ""
     @AppStorage("brightness") private var brightness = 100.0
-    @AppStorage("mEffect") private var mEffect = 143
+    @AppStorage("mEffect14") private var mEffect = 14
     @State private var busy = false
     @Environment(\.scenePhase) private var phase
 

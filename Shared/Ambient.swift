@@ -169,7 +169,7 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
     // Effekt aus dem Controller starten (7B-Rahmen), Helligkeit vorher setzen
     private func effectCommands() -> [[UInt8]] {
         let store = UserDefaults.standard
-        let number = UInt8(min(max(store.object(forKey: "mEffect") as? Int ?? 143, 1), 210))
+        let number = UInt8(min(max(store.object(forKey: "mEffect14") as? Int ?? 14, 1), 210))
         let level = store.object(forKey: "brightness") as? Double ?? 100
         var list = Array(commands(4).prefix(3))   // anmelden und einschalten
         list.append(brightnessFrame(level))
