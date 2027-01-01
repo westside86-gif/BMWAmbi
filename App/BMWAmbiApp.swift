@@ -10,6 +10,7 @@ struct BMWAmbiApp: App {
 struct AmbiView: View {
     @State private var selected = AmbientStore.color
     @State private var message = "LED LAMP vorher schließen"
+    @AppStorage("ambientLog") private var log = ""
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -28,6 +29,12 @@ struct AmbiView: View {
             }
             Text(message).font(.footnote).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
+            DisclosureGroup("Protokoll") {
+                Text(log.isEmpty ? "Noch nichts gesendet" : log)
+                    .font(.caption2.monospaced()).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .font(.footnote).tint(.secondary)
         }
         .buttonStyle(.plain)
         .foregroundStyle(.white)
@@ -62,7 +69,7 @@ struct AmbiView: View {
                         .padding(4)
                         .overlay(Slant().stroke(Color.white, lineWidth: selected == item.id ? 2.5 : 0))
                         .frame(maxWidth: .infinity)
-                        .frame(height: 78)
+                        .frame(height: 66)
                 }
             }
         }

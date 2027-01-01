@@ -142,7 +142,8 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
     private func commands(_ index: Int) -> [[UInt8]] {
         let c = AmbientColor.all.first { $0.id == index }
         let (r, g, b) = (c?.r ?? 0, c?.g ?? 0, c?.b ?? 0)
-        var list: [[UInt8]] = []
+        // Anmeldung direkt nach dem Verbinden, sonst ignoriert das Steuergerät die Befehle
+        var list: [[UInt8]] = [[0x2A, 0x02, 0xA1, 0x23, 0x45, 0x67, 0x56, 0x02, 0xAF]]
         if c != nil {   // einschalten
             list.append([0x7B, 0xFF, 0x04, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xBF])
             list.append([0x7E, 0xFF, 0x04, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xEF])
@@ -150,18 +151,22 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
         // Aus = Farbe Schwarz
         list.append([0x7B, 0xFF, 0x07, r, g, b, 0x00, 0xFF, 0xBF])
         list.append([0x7E, 0xFF, 0x05, 0x03, r, g, b, 0xFF, 0xEF])
+        list.append([0x7E, 0x00, 0x05, 0x03, r, g, b, 0x00, 0xEF])
         return list
     }
 
     private func begin(_ color: Int, completion: @escaping (Bool) -> Void) {
         guard done == nil else { return completion(false) }
         frames = commands(color)
+        UserDefaults.standard.removeObject(forKey: "ambientLog")
+        note("Start, Farbe \(color)")
         selected = color
         done = completion
         attempt += 1
         let current = attempt
         queue.asyncAfter(deadline: .now() + 12) { [weak self] in
             guard let self, self.attempt == current, self.done != nil else { return }
+            self.note("Zeit abgelaufen, Bluetooth-Status \(self.central?.state.rawValue ?? -1)")
             // gemerktes Gerät nicht erreichbar: beim nächsten Mal neu suchen
             UserDefaults.standard.removeObject(forKey: self.key)
             self.finish(false)
@@ -176,12 +181,20 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
     private func connect(_ central: CBCentralManager) {
         if let text = UserDefaults.standard.string(forKey: key), let id = UUID(uuidString: text),
            let known = central.retrievePeripherals(withIdentifiers: [id]).first {
+            note("Gemerktes Gerät, verbinde")
             peripheral = known
             known.delegate = self
             central.connect(known)
         } else {
+            note("Suche Steuergerät")
             central.scanForPeripherals(withServices: [service])
         }
+    }
+
+    // Protokoll für die Fehlersuche, in der App unter "Protokoll"
+    private func note(_ text: String) {
+        let old = UserDefaults.standard.string(forKey: "ambientLog") ?? ""
+        UserDefaults.standard.set(old + text + "\n", forKey: "ambientLog")
     }
 
     private func finish(_ ok: Bool) {
@@ -208,6 +221,7 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
         let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? p.name ?? ""
         guard name.uppercased().hasPrefix("LEDCAR") else { return }
+        note("Gefunden: \(name)")
         central.stopScan()
         peripheral = p
         p.delegate = self
@@ -215,31 +229,36 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
     }
 
     func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
-        p.discoverServices([service])
+        note("Verbunden")
+        p.discoverServices(nil)
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
+        note("Verbinden fehlgeschlagen: \(error?.localizedDescription ?? "?")")
         finish(false)
     }
 
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
+        note("Dienste: " + (p.services ?? []).map(\.uuid.uuidString).joined(separator: ", "))
         guard let found = p.services?.first(where: { $0.uuid == service }) else { return finish(false) }
-        p.discoverCharacteristics([channel], for: found)
+        p.discoverCharacteristics(nil, for: found)
     }
 
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
         guard let target = s.characteristics?.first(where: { $0.uuid == channel }) else { return finish(false) }
+        note("Kanäle: " + (s.characteristics ?? []).map(\.uuid.uuidString).joined(separator: ", "))
         let list = frames
         let current = attempt
         for (i, frame) in list.enumerated() {
-            queue.asyncAfter(deadline: .now() + 0.12 * Double(i)) { [weak self] in
+            queue.asyncAfter(deadline: .now() + 0.12 * Double(i) + (i == 0 ? 0 : 0.2)) { [weak self] in
                 guard self?.attempt == current, self?.done != nil else { return }
                 p.writeValue(Data(frame), for: target, type: .withoutResponse)
             }
         }
-        queue.asyncAfter(deadline: .now() + 0.12 * Double(list.count) + 0.3) { [weak self] in
+        queue.asyncAfter(deadline: .now() + 0.12 * Double(list.count) + 0.5) { [weak self] in
             guard let self, self.attempt == current, self.done != nil else { return }
             UserDefaults.standard.set(p.identifier.uuidString, forKey: self.key)
+            self.note("\(list.count) Befehle gesendet")
             AmbientStore.color = self.selected
             WidgetCenter.shared.reloadAllTimelines()
             self.finish(true)
