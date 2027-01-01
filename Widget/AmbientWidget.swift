@@ -42,9 +42,10 @@ struct AmbientView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             colorLine
             HStack(spacing: 2) {
-                key("−", AmbientColor.dimmer).frame(width: 34)
+                key("−", AmbientColor.dimmer).frame(width: 28)
+                key("AN", AmbientColor.on)
                 key("AUS", AmbientColor.off)
-                key("+", AmbientColor.brighter).frame(width: 34)
+                key("+", AmbientColor.brighter).frame(width: 28)
             }
         }
     }
@@ -84,7 +85,7 @@ struct AmbientView: View {
 
     private func key(_ text: String, _ action: Int) -> some View {
         Button(intent: AmbientIntent(color: action)) {
-            Text(text).font(.system(size: text == "AUS" ? 11 : 17, weight: .bold)).foregroundStyle(.white)
+            Text(text).font(.system(size: text.count > 1 ? 11 : 17, weight: .bold)).foregroundStyle(.white)
                 .frame(maxWidth: .infinity, minHeight: 24)
                 .background(Slant().fill(Color.white.opacity(0.25)))
         }

@@ -26,6 +26,7 @@ struct AmbientColor: Identifiable {
     static let off = 6
     static let dimmer = 100     // Knopf "−" im Widget
     static let brighter = 101   // Knopf "+" im Widget
+    static let on = 102         // wieder an, mit der letzten Farbe
     static let test = 200       // 201...212: Zonen-Test
 }
 
@@ -193,6 +194,7 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
             store.set(min(max(level + step, 25), 100), forKey: "brightness")
             color = store.object(forKey: "lastColor") as? Int ?? 4
         }
+        if request == AmbientColor.on { color = store.object(forKey: "lastColor") as? Int ?? 4 }
         if color != AmbientColor.off && color < AmbientColor.test { store.set(color, forKey: "lastColor") }
         frames = color > AmbientColor.test ? testCommands(color - AmbientColor.test) : commands(color)
         UserDefaults.standard.removeObject(forKey: "ambientLog")

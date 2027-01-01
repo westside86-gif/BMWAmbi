@@ -29,8 +29,8 @@ struct AmbiView: View {
                 if !editing { send(UserDefaults.standard.object(forKey: "lastColor") as? Int ?? 4) }
             }
             .tint(Color(red: 0.31, green: 0.70, blue: 1.0))
-            Button { send(AmbientColor.off) } label: {
-                Text("AUS").font(.system(size: 20, weight: .bold))
+            Button { send(selected == AmbientColor.off ? AmbientColor.on : AmbientColor.off) } label: {
+                Text(selected == AmbientColor.off ? "AN" : "AUS").font(.system(size: 20, weight: .bold))
                     .frame(maxWidth: .infinity, minHeight: 54)
                     .background(Slant().fill(Color.white.opacity(0.18)))
             }
@@ -104,7 +104,8 @@ struct AmbiView: View {
         message = "Sende..."
         Task { @MainActor in
             let ok = await LightController.shared.send(color)
-            if ok && color < AmbientColor.test { selected = color }
+            // die App-Gruppe merkt sich, welche Farbe daraus wirklich wurde
+            if ok && color < AmbientColor.test { selected = AmbientStore.color }
             message = ok ? "Gesendet" : "Beleuchtung nicht gefunden"
         }
     }
