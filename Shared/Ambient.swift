@@ -130,7 +130,6 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
     private var frames: [[UInt8]] = []
     private var done: ((Bool) -> Void)?
     private var attempt = 0
-    private var selected = 0
 
     func send(_ color: Int) async -> Bool {
         await withCheckedContinuation { continuation in
@@ -158,9 +157,10 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
     private func begin(_ color: Int, completion: @escaping (Bool) -> Void) {
         guard done == nil else { return completion(false) }
         frames = commands(color)
+        AmbientStore.color = color   // Widget gleich mit umfärben
+        WidgetCenter.shared.reloadAllTimelines()
         UserDefaults.standard.removeObject(forKey: "ambientLog")
         note("Start, Farbe \(color)")
-        selected = color
         done = completion
         attempt += 1
         let current = attempt
@@ -259,8 +259,6 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
             guard let self, self.attempt == current, self.done != nil else { return }
             UserDefaults.standard.set(p.identifier.uuidString, forKey: self.key)
             self.note("\(list.count) Befehle gesendet")
-            AmbientStore.color = self.selected
-            WidgetCenter.shared.reloadAllTimelines()
             self.finish(true)
         }
     }
