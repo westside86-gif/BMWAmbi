@@ -12,32 +12,24 @@ struct AmbiView: View {
     @State private var message = "LED LAMP vorher schließen"
     @AppStorage("ambientLog") private var log = ""
     @AppStorage("brightness") private var brightness = 100.0
-    @State private var effect: Int?
+    @AppStorage("mEffect") private var mEffect = 143
+    @State private var busy = false
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
         ScrollView {
         VStack(alignment: .leading, spacing: 10) {
             header
-            picture
+            InteriorView(selected: selected)
                 .padding(.horizontal, -18)   // Bild über die ganze Breite
             Text("Farbe").font(.system(size: 17, weight: .bold))
             row(0)
             row(3)
-            Text("Effekte (App offen lassen)").font(.system(size: 17, weight: .bold))
-            HStack(spacing: 6) {
-                ForEach(LightEffect.names.indices, id: \.self) { number in
-                    Button { send(AmbientColor.effect + number) } label: {
-                        Text(LightEffect.names[number]).font(.system(size: 14, weight: .bold))
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Slant().fill(Color.white.opacity(effect == number ? 0.45 : 0.18)))
-                    }
-                }
-            }
+            mColors
             Text("Helligkeit \(Int(brightness)) %").font(.system(size: 17, weight: .bold))
             Slider(value: $brightness, in: 10...100, step: 5) { editing in
                 // erst beim Loslassen senden
-                if !editing && effect == nil { send(UserDefaults.standard.object(forKey: "lastColor") as? Int ?? 4) }
+                if !editing { send(UserDefaults.standard.object(forKey: "lastColor") as? Int ?? 4) }
             }
             .tint(Color(red: 0.31, green: 0.70, blue: 1.0))
             Button { send(selected == AmbientColor.off ? AmbientColor.on : AmbientColor.off) } label: {
@@ -63,22 +55,41 @@ struct AmbiView: View {
         // Farbe kann auch im Widget geändert worden sein
         .onChange(of: phase) {
             selected = AmbientStore.color
-            if phase == .background {
-                LightController.shared.stopEffect()
-                effect = nil
-            }
         }
     }
 
-    // Während eines Effekts verläuft die Farbe auch im Bild
-    @ViewBuilder private var picture: some View {
-        if let effect {
-            TimelineView(.periodic(from: .now, by: 0.1)) { context in
-                InteriorView(selected: nil, override: LightEffect.color(effect, context.date))
+    // M-Farben läuft im Controller; die Nummer lässt sich im Auto durchprobieren
+    private var mColors: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("M-Farben").font(.system(size: 17, weight: .bold))
+            key("M-Farben starten (Effekt \(mEffect))", active: selected == AmbientColor.effect) {
+                send(AmbientColor.effect)
             }
-        } else {
-            InteriorView(selected: selected)
+            HStack(spacing: 6) {
+                ForEach([-10, -1, 1, 10], id: \.self) { step in
+                    key(step > 0 ? "+\(step)" : "\(step)") { play(mEffect + step) }
+                }
+            }
+            HStack(spacing: 6) {
+                key("Trans") { play(3) }
+                key("Water") { play(39) }
+                key("Flow") { play(143) }
+            }
         }
+        .disabled(busy)
+    }
+
+    private func key(_ text: String, active: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text).font(.system(size: 14, weight: .bold))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(Slant().fill(Color.white.opacity(active ? 0.45 : 0.18)))
+        }
+    }
+
+    private func play(_ number: Int) {
+        mEffect = min(max(number, 1), 210)
+        send(AmbientColor.effect)
     }
 
     private var zoneTest: some View {
@@ -130,12 +141,12 @@ struct AmbiView: View {
 
     private func send(_ color: Int) {
         message = "Sende..."
-        effect = nil
+        busy = true
         Task { @MainActor in
             let ok = await LightController.shared.send(color)
             // die App-Gruppe merkt sich, welche Farbe daraus wirklich wurde
-            if ok && color < AmbientColor.test { selected = AmbientStore.color }
-            if ok && color >= AmbientColor.effect { effect = color - AmbientColor.effect }
+            if ok && (color < AmbientColor.test || color >= AmbientColor.effect) { selected = AmbientStore.color }
+            busy = false
             message = ok ? "Gesendet" : "Beleuchtung nicht gefunden"
         }
     }
