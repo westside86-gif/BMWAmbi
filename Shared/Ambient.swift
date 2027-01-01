@@ -24,6 +24,8 @@ struct AmbientColor: Identifiable {
         [1, 0, 7, 8, 2, 3, 5, 4].compactMap { id in all.first { $0.id == id } }
     }
     static let off = 6
+    static let dimmer = 100     // Knopf "−" im Widget
+    static let brighter = 101   // Knopf "+" im Widget
 }
 
 // Zuletzt gesendete Farbe, für App und Widget gemeinsam (über eine App-Gruppe)
@@ -151,7 +153,10 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
     // Das Steuergerät kennt je nach Ausgang den 7B- oder den 7E-Rahmen, deshalb beide
     private func commands(_ index: Int) -> [[UInt8]] {
         let c = AmbientColor.all.first { $0.id == index }
-        let (r, g, b) = (c?.r ?? 0, c?.g ?? 0, c?.b ?? 0)
+        // Helligkeit: die Farbwerte kleiner rechnen
+        let level = UserDefaults.standard.object(forKey: "brightness") as? Double ?? 100
+        let dim = { (v: UInt8) -> UInt8 in UInt8(Double(v) * min(max(level, 10), 100) / 100) }
+        let (r, g, b) = (dim(c?.r ?? 0), dim(c?.g ?? 0), dim(c?.b ?? 0))
         // Anmeldung direkt nach dem Verbinden, sonst ignoriert das Steuergerät die Befehle
         var list: [[UInt8]] = [[0x2A, 0x02, 0xA1, 0x23, 0x45, 0x67, 0x56, 0x02, 0xAF]]
         if c != nil {   // einschalten
@@ -165,8 +170,17 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
         return list
     }
 
-    private func begin(_ color: Int, completion: @escaping (Bool) -> Void) {
+    private func begin(_ request: Int, completion: @escaping (Bool) -> Void) {
         guard done == nil else { return completion(false) }
+        var color = request
+        let store = UserDefaults.standard
+        if request == AmbientColor.dimmer || request == AmbientColor.brighter {
+            let level = store.object(forKey: "brightness") as? Double ?? 100
+            let step: Double = request == AmbientColor.brighter ? 25 : -25
+            store.set(min(max(level + step, 25), 100), forKey: "brightness")
+            color = store.object(forKey: "lastColor") as? Int ?? 4
+        }
+        if color != AmbientColor.off { store.set(color, forKey: "lastColor") }
         frames = commands(color)
         UserDefaults.standard.removeObject(forKey: "ambientLog")
         note("Start, Farbe \(color)")

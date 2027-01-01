@@ -11,16 +11,23 @@ struct AmbiView: View {
     @State private var selected = AmbientStore.color
     @State private var message = "LED LAMP vorher schließen"
     @AppStorage("ambientLog") private var log = ""
+    @AppStorage("brightness") private var brightness = 100.0
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             header
             InteriorView(selected: selected)
                 .padding(.horizontal, -18)   // Bild über die ganze Breite
             Text("Farbe").font(.system(size: 17, weight: .bold))
             row(0)
             row(3)
+            Text("Helligkeit \(Int(brightness)) %").font(.system(size: 17, weight: .bold))
+            Slider(value: $brightness, in: 10...100, step: 5) { editing in
+                // erst beim Loslassen senden
+                if !editing { send(UserDefaults.standard.object(forKey: "lastColor") as? Int ?? 4) }
+            }
+            .tint(Color(red: 0.31, green: 0.70, blue: 1.0))
             Spacer(minLength: 0)
             Button { send(AmbientColor.off) } label: {
                 Text("AUS").font(.system(size: 20, weight: .bold))
@@ -69,7 +76,7 @@ struct AmbiView: View {
                         .padding(4)
                         .overlay(Slant().stroke(Color.white, lineWidth: selected == item.id ? 2.5 : 0))
                         .frame(maxWidth: .infinity)
-                        .frame(height: 66)
+                        .frame(height: 56)
                 }
             }
         }

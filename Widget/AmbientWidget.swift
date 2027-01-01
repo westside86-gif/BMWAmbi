@@ -52,12 +52,20 @@ struct AmbientView: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 6))
-            Button(intent: AmbientIntent(color: AmbientColor.off)) {
-                Text("AUS").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 22)
-                    .background(Slant().fill(Color.white.opacity(0.25)))
+            HStack(spacing: 2) {
+                key("−", AmbientColor.dimmer).frame(width: 34)
+                key("AUS", AmbientColor.off)
+                key("+", AmbientColor.brighter).frame(width: 34)
             }
-            .buttonStyle(.plain)
         }
+    }
+
+    private func key(_ text: String, _ action: Int) -> some View {
+        Button(intent: AmbientIntent(color: action)) {
+            Text(text).font(.system(size: text == "AUS" ? 11 : 17, weight: .bold)).foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 24)
+                .background(Slant().fill(Color.white.opacity(0.25)))
+        }
+        .buttonStyle(.plain)
     }
 }
