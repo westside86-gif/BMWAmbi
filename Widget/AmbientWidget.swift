@@ -40,24 +40,46 @@ struct AmbientView: View {
         VStack(spacing: 6) {
             InteriorView(selected: selected)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            HStack(spacing: 0) {
-                ForEach(AmbientColor.strip) { item in
-                    Button(intent: AmbientIntent(color: item.id)) {
-                        Rectangle().fill(item.color)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 18)
-                            .overlay(Rectangle().stroke(Color.black, lineWidth: selected == item.id ? 3 : 0))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            colorLine
             HStack(spacing: 2) {
                 key("−", AmbientColor.dimmer).frame(width: 34)
                 key("AUS", AmbientColor.off)
                 key("+", AmbientColor.brighter).frame(width: 34)
             }
         }
+    }
+
+    // Dünne Lichtlinie mit Farbverlauf; darüber liegen 8 unsichtbare Tippfelder
+    private var colorLine: some View {
+        let colors = AmbientColor.strip
+        let index = colors.firstIndex { $0.id == selected }
+        return ZStack {
+            Capsule()
+                .fill(LinearGradient(colors: colors.map(\.color),
+                                     startPoint: UnitPoint(x: 1.0 / 16, y: 0.5),
+                                     endPoint: UnitPoint(x: 15.0 / 16, y: 0.5)))
+                .frame(height: 6)
+                .shadow(color: index.map { colors[$0].color } ?? .white.opacity(0.4), radius: 5)
+            // Punkt auf der gewählten Farbe
+            if let index {
+                GeometryReader { geo in
+                    Circle().fill(colors[index].color)
+                        .overlay(Circle().stroke(Color.white, lineWidth: 2.5))
+                        .frame(width: 20, height: 20)
+                        .position(x: geo.size.width * (CGFloat(index) + 0.5) / CGFloat(colors.count),
+                                  y: geo.size.height / 2)
+                }
+            }
+            HStack(spacing: 0) {
+                ForEach(colors) { item in
+                    Button(intent: AmbientIntent(color: item.id)) {
+                        Color.white.opacity(0.001).frame(maxWidth: .infinity).frame(height: 30)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .frame(height: 30)
     }
 
     private func key(_ text: String, _ action: Int) -> some View {
