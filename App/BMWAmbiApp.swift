@@ -77,9 +77,9 @@ struct AmbiView: View {
 
     private func send(_ color: Int) {
         message = "Sende..."
-        selected = color   // Bild sofort umfärben, auch ohne Verbindung
         Task { @MainActor in
             let ok = await LightController.shared.send(color)
+            if ok { selected = color }
             message = ok ? "Gesendet" : "Beleuchtung nicht gefunden"
         }
     }
