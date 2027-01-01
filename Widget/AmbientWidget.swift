@@ -45,13 +45,13 @@ struct AmbientView: View {
                     Button(intent: AmbientIntent(color: item.id)) {
                         Rectangle().fill(item.color)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 34)
+                            .frame(height: 18)
                             .overlay(Rectangle().stroke(Color.black, lineWidth: selected == item.id ? 3 : 0))
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: 6))
             Button(intent: AmbientIntent(color: AmbientColor.off)) {
                 Text("AUS").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 22)
