@@ -12,21 +12,32 @@ struct AmbiView: View {
     @State private var message = "LED LAMP vorher schließen"
     @AppStorage("ambientLog") private var log = ""
     @AppStorage("brightness") private var brightness = 100.0
+    @State private var effect: Int?
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
         ScrollView {
         VStack(alignment: .leading, spacing: 10) {
             header
-            InteriorView(selected: selected)
+            picture
                 .padding(.horizontal, -18)   // Bild über die ganze Breite
             Text("Farbe").font(.system(size: 17, weight: .bold))
             row(0)
             row(3)
+            Text("Effekte (App offen lassen)").font(.system(size: 17, weight: .bold))
+            HStack(spacing: 6) {
+                ForEach(Effect.names.indices, id: \.self) { number in
+                    Button { send(AmbientColor.effect + number) } label: {
+                        Text(Effect.names[number]).font(.system(size: 14, weight: .bold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Slant().fill(Color.white.opacity(effect == number ? 0.45 : 0.18)))
+                    }
+                }
+            }
             Text("Helligkeit \(Int(brightness)) %").font(.system(size: 17, weight: .bold))
             Slider(value: $brightness, in: 10...100, step: 5) { editing in
                 // erst beim Loslassen senden
-                if !editing { send(UserDefaults.standard.object(forKey: "lastColor") as? Int ?? 4) }
+                if !editing && effect == nil { send(UserDefaults.standard.object(forKey: "lastColor") as? Int ?? 4) }
             }
             .tint(Color(red: 0.31, green: 0.70, blue: 1.0))
             Button { send(selected == AmbientColor.off ? AmbientColor.on : AmbientColor.off) } label: {
@@ -50,7 +61,24 @@ struct AmbiView: View {
         .padding(18)
         .background(Color.black.ignoresSafeArea())
         // Farbe kann auch im Widget geändert worden sein
-        .onChange(of: phase) { selected = AmbientStore.color }
+        .onChange(of: phase) {
+            selected = AmbientStore.color
+            if phase == .background {
+                LightController.shared.stopEffect()
+                effect = nil
+            }
+        }
+    }
+
+    // Während eines Effekts verläuft die Farbe auch im Bild
+    @ViewBuilder private var picture: some View {
+        if let effect {
+            TimelineView(.periodic(from: .now, by: 0.1)) { context in
+                InteriorView(selected: nil, override: Effect.color(effect, context.date))
+            }
+        } else {
+            InteriorView(selected: selected)
+        }
     }
 
     private var zoneTest: some View {
@@ -102,10 +130,12 @@ struct AmbiView: View {
 
     private func send(_ color: Int) {
         message = "Sende..."
+        effect = nil
         Task { @MainActor in
             let ok = await LightController.shared.send(color)
             // die App-Gruppe merkt sich, welche Farbe daraus wirklich wurde
             if ok && color < AmbientColor.test { selected = AmbientStore.color }
+            if ok && color >= AmbientColor.effect { effect = color - AmbientColor.effect }
             message = ok ? "Gesendet" : "Beleuchtung nicht gefunden"
         }
     }

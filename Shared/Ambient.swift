@@ -27,6 +27,7 @@ struct AmbientColor: Identifiable {
     static let dimmer = 100     // Knopf "−" im Widget
     static let brighter = 101   // Knopf "+" im Widget
     static let on = 102         // wieder an, mit der letzten Farbe
+    static let effect = 300     // 300 M-Farben, 301 Regenbogen, 302 Atmen
     static let test = 200       // 201...212: Zonen-Test
 }
 
@@ -97,6 +98,7 @@ struct Slant: Shape {
 // Innenraum des E92; die Lichtebene wird in der gewählten Farbe darübergelegt
 struct InteriorView: View {
     let selected: Int?
+    var override: Color? = nil
 
     var body: some View {
         if let photo = UIImage(named: "innenraum.jpg") {
@@ -107,12 +109,41 @@ struct InteriorView: View {
     }
 
     @ViewBuilder private var light: some View {
-        if let chosen = AmbientColor.all.first(where: { $0.id == selected }),
+        if let shown = override ?? AmbientColor.all.first(where: { $0.id == selected })?.color,
            let layer = UIImage(named: "licht.png") {
             Image(uiImage: layer).renderingMode(.template).resizable()
-                .foregroundStyle(chosen.color)
+                .foregroundStyle(shown)
                 .blendMode(.plusLighter)
         }
+    }
+}
+
+// Eigene Effekte: Farbe zum Zeitpunkt t, die Farben verlaufen ineinander
+enum Effect {
+    static let names = ["M-Farben", "Regenbogen", "Atmen"]
+
+    static func rgb(_ number: Int, _ t: Double) -> (Double, Double, Double) {
+        switch number {
+        case 0: return blend([(0, 150, 255), (20, 0, 255), (255, 0, 0)], t / 3)
+        case 1: return blend([(255, 0, 0), (255, 160, 0), (0, 255, 0), (0, 200, 255), (0, 0, 255), (180, 0, 255)], t / 2.5)
+        default:
+            let last = UserDefaults.standard.object(forKey: "lastColor") as? Int ?? 4
+            let c = AmbientColor.all.first { $0.id == last }
+            let level: Double = 0.1 + 0.9 * (1 - cos(t * 2 * Double.pi / 5)) / 2
+            return (Double(c?.r ?? 255) * level, Double(c?.g ?? 255) * level, Double(c?.b ?? 255) * level)
+        }
+    }
+
+    private static func blend(_ list: [(Double, Double, Double)], _ position: Double) -> (Double, Double, Double) {
+        let i = Int(position) % list.count
+        let f: Double = position - position.rounded(.down)
+        let a = list[i], b = list[(i + 1) % list.count]
+        return (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f, a.2 + (b.2 - a.2) * f)
+    }
+
+    static func color(_ number: Int, _ date: Date) -> Color {
+        let v = rgb(number, date.timeIntervalSinceReferenceDate)
+        return Color(red: v.0 / 255, green: v.1 / 255, blue: v.2 / 255)
     }
 }
 
@@ -145,6 +176,41 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
     private var done: ((Bool) -> Void)?
     private var attempt = 0
     private var selected = 0
+
+    private var timer: DispatchSourceTimer?
+
+    // Effekt beenden und Verbindung lösen
+    func stopEffect() {
+        queue.async { self.endEffect() }
+    }
+
+    private func endEffect() {
+        guard timer != nil else { return }
+        timer?.cancel()
+        timer = nil
+        if central?.state == .poweredOn, let peripheral { central?.cancelPeripheralConnection(peripheral) }
+        peripheral = nil
+    }
+
+    // Solange verbunden bleiben und etwa 8-mal pro Sekunde die nächste Farbe senden
+    private func run(_ number: Int, _ p: CBPeripheral, _ target: CBCharacteristic) {
+        let source = DispatchSource.makeTimerSource(queue: queue)
+        source.schedule(deadline: .now(), repeating: 0.12)
+        source.setEventHandler {
+            let v = Effect.rgb(number, Date().timeIntervalSinceReferenceDate)
+            let level = min(max(UserDefaults.standard.object(forKey: "brightness") as? Double ?? 100, 10), 100) / 100
+            let r = UInt8(v.0 * level), g = UInt8(v.1 * level), b = UInt8(v.2 * level)
+            let list: [[UInt8]] = [[0x7B, 0xFF, 0x07, r, g, b, 0x00, 0xFF, 0xBF],
+                                   [0x7E, 0xFF, 0x05, 0x03, r, g, b, 0xFF, 0xEF],
+                                   [0x7E, 0x00, 0x05, 0x03, r, g, b, 0x00, 0xEF]]
+            for frame in list { p.writeValue(Data(frame), for: target, type: .withoutResponse) }
+        }
+        timer = source
+        source.resume()
+        let completion = done
+        done = nil
+        completion?(true)
+    }
 
     func send(_ color: Int) async -> Bool {
         await withCheckedContinuation { continuation in
@@ -186,6 +252,11 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
 
     private func begin(_ request: Int, completion: @escaping (Bool) -> Void) {
         guard done == nil else { return completion(false) }
+        if timer != nil {   // erst den laufenden Effekt beenden, dann neu verbinden
+            endEffect()
+            queue.asyncAfter(deadline: .now() + 0.6) { self.begin(request, completion: completion) }
+            return
+        }
         var color = request
         let store = UserDefaults.standard
         if request == AmbientColor.dimmer || request == AmbientColor.brighter {
@@ -196,7 +267,14 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
         }
         if request == AmbientColor.on { color = store.object(forKey: "lastColor") as? Int ?? 4 }
         if color != AmbientColor.off && color < AmbientColor.test { store.set(color, forKey: "lastColor") }
-        frames = color > AmbientColor.test ? testCommands(color - AmbientColor.test) : commands(color)
+        if color >= AmbientColor.effect {
+            // Anmelden und einschalten, die Farben schickt danach der Effekt
+            frames = Array(commands(4).prefix(3))
+        } else if color > AmbientColor.test {
+            frames = testCommands(color - AmbientColor.test)
+        } else {
+            frames = commands(color)
+        }
         UserDefaults.standard.removeObject(forKey: "ambientLog")
         note("Start, Farbe \(color)")
         selected = color
@@ -288,7 +366,7 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
         note("Kanäle: " + (s.characteristics ?? []).map(\.uuid.uuidString).joined(separator: ", "))
         let list = frames
         let current = attempt
-        let pause: Double = selected > AmbientColor.test ? 1.5 : 0
+        let pause: Double = selected > AmbientColor.test && selected < AmbientColor.effect ? 1.5 : 0
         for (i, frame) in list.enumerated() {
             var delay: Double = 0.12 * Double(i)
             if i > 0 { delay += 0.2 }
@@ -306,7 +384,11 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
                 AmbientStore.color = self.selected
                 WidgetCenter.shared.reloadAllTimelines()
             }
-            self.finish(true)
+            if self.selected >= AmbientColor.effect {
+                self.run(self.selected - AmbientColor.effect, p, target)
+            } else {
+                self.finish(true)
+            }
         }
     }
 }
