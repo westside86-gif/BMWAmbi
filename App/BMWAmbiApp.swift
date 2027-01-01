@@ -13,32 +13,56 @@ struct AmbiView: View {
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        VStack(spacing: 16) {
-            Text("BMW AMBI").font(.system(size: 28, weight: .heavy)).tracking(4)
+        VStack(alignment: .leading, spacing: 14) {
+            header
             InteriorView(selected: selected)
+                .padding(.horizontal, -18)   // Bild über die ganze Breite
+            Text("Farbe").font(.system(size: 17, weight: .bold))
             row(0)
             row(3)
+            Spacer(minLength: 0)
             Button { send(AmbientColor.off) } label: {
                 Text("AUS").font(.system(size: 20, weight: .bold))
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(Slant().fill(Color.white.opacity(0.25)))
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(Slant().fill(Color.white.opacity(0.18)))
             }
             Text(message).font(.footnote).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain)
         .foregroundStyle(.white)
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(red: 14 / 255, green: 16 / 255, blue: 20 / 255).ignoresSafeArea())
+        .padding(18)
+        .background(Color.black.ignoresSafeArea())
         // Farbe kann auch im Widget geändert worden sein
         .onChange(of: phase) { selected = AmbientStore.color }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 2) {
+                stripe(Color(red: 0.31, green: 0.70, blue: 1.0))
+                stripe(Color(red: 0.12, green: 0.27, blue: 0.78))
+                stripe(Color(red: 0.90, green: 0.14, blue: 0.16))
+                Text("BMW AMBI").font(.system(size: 28, weight: .heavy)).padding(.leading, 12)
+            }
+            Rectangle().fill(Color.white.opacity(0.3)).frame(height: 1)
+            Text("E92 · Ambientebeleuchtung").font(.subheadline.bold()).foregroundStyle(.secondary)
+        }
+    }
+
+    private func stripe(_ color: Color) -> some View {
+        Slant().fill(color).frame(width: 17, height: 32)
     }
 
     private func row(_ start: Int) -> some View {
         HStack(spacing: 6) {
             ForEach(AmbientColor.all[start ..< start + 3]) { item in
                 Button { send(item.id) } label: {
-                    Slant().fill(item.color).frame(maxWidth: .infinity).frame(height: 60)
+                    Slant().fill(item.color)
+                        .padding(4)
+                        .overlay(Slant().stroke(Color.white, lineWidth: selected == item.id ? 2.5 : 0))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 78)
                 }
             }
         }
@@ -54,40 +78,24 @@ struct AmbiView: View {
     }
 }
 
-// Innenraum-Foto, die Lichtleisten leuchten in der gewählten Farbe
+// Innenraum des E92; die Lichtebene wird in der gewählten Farbe darübergelegt
 struct InteriorView: View {
     let selected: Int?
-
-    // Punkte im Originalfoto (Ausschnitt 2212 x 1350, beginnt bei y = 150)
-    private let strips: [[CGPoint]] = [
-        // Tür oben
-        [CGPoint(x: 1385, y: 612), CGPoint(x: 1520, y: 628), CGPoint(x: 1700, y: 648),
-         CGPoint(x: 1850, y: 668), CGPoint(x: 1975, y: 690)],
-        // Armaturenbrett rechts
-        [CGPoint(x: 1068, y: 652), CGPoint(x: 1180, y: 630), CGPoint(x: 1280, y: 606), CGPoint(x: 1335, y: 596)],
-        // Armaturenbrett links
-        [CGPoint(x: 95, y: 822), CGPoint(x: 250, y: 790), CGPoint(x: 420, y: 765), CGPoint(x: 505, y: 775)]
-    ]
 
     var body: some View {
         if let photo = UIImage(named: "innenraum.jpg") {
             Image(uiImage: photo).resizable().scaledToFit()
-                .overlay { GeometryReader { geo in light(geo.size) } }
+                .overlay { light }
+                .compositingGroup()
         }
     }
 
-    @ViewBuilder private func light(_ size: CGSize) -> some View {
-        if let chosen = AmbientColor.all.first(where: { $0.id == selected }) {
-            let path = Path { p in
-                for points in strips {
-                    p.addLines(points.map {
-                        CGPoint(x: $0.x / 2212 * size.width, y: ($0.y - 150) / 1350 * size.height)
-                    })
-                }
-            }
-            path.stroke(chosen.color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-                .shadow(color: chosen.color, radius: 3)
-                .shadow(color: chosen.color, radius: 8)
+    @ViewBuilder private var light: some View {
+        if let chosen = AmbientColor.all.first(where: { $0.id == selected }),
+           let layer = UIImage(named: "licht.png") {
+            Image(uiImage: layer).renderingMode(.template).resizable()
+                .foregroundStyle(chosen.color)
+                .blendMode(.plusLighter)
         }
     }
 }
