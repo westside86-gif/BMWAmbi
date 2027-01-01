@@ -30,7 +30,7 @@ struct AmbiView: View {
             Text(message).font(.footnote).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
             DisclosureGroup("Protokoll") {
-                Text(log.isEmpty ? "Noch nichts gesendet" : log)
+                Text(AmbientStore.check + "\n" + (log.isEmpty ? "Noch nichts gesendet" : log))
                     .font(.caption2.monospaced()).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }

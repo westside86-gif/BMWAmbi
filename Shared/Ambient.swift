@@ -30,7 +30,17 @@ struct AmbientColor: Identifiable {
 enum AmbientStore {
     // Sideloadly benennt die Gruppe um, deshalb den echten Namen aus dem Profil lesen
     static var group: String {
-        let fallback = "group.de.andre.bmwambi"
+        profileGroups.first { $0.contains("bmwambi") } ?? "group.de.andre.bmwambi"
+    }
+
+    // Für die Fehlersuche: kann die App den gemeinsamen Speicher benutzen?
+    static var check: String {
+        let usable = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) != nil
+        let list = profileGroups.isEmpty ? "keine" : profileGroups.joined(separator: ", ")
+        return "Gemeinsamer Speicher: \(usable ? "ja" : "nein")\nGruppen im Profil: \(list)"
+    }
+
+    private static var profileGroups: [String] {
         guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
               let data = try? Data(contentsOf: url),
               let start = data.range(of: Data("<?xml".utf8)),
@@ -39,8 +49,8 @@ enum AmbientStore {
                   from: data.subdata(in: start.lowerBound ..< end.upperBound), format: nil) as? [String: Any],
               let rights = plist["Entitlements"] as? [String: Any],
               let groups = rights["com.apple.security.application-groups"] as? [String]
-        else { return fallback }
-        return groups.first { $0.contains("bmwambi") } ?? fallback
+        else { return [] }
+        return groups
     }
 
     static var defaults: UserDefaults { UserDefaults(suiteName: group) ?? .standard }
