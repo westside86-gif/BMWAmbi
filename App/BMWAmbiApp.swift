@@ -26,9 +26,9 @@ struct AmbiView: View {
             row(3)
             Text("Effekte (App offen lassen)").font(.system(size: 17, weight: .bold))
             HStack(spacing: 6) {
-                ForEach(Effect.names.indices, id: \.self) { number in
+                ForEach(LightEffect.names.indices, id: \.self) { number in
                     Button { send(AmbientColor.effect + number) } label: {
-                        Text(Effect.names[number]).font(.system(size: 14, weight: .bold))
+                        Text(LightEffect.names[number]).font(.system(size: 14, weight: .bold))
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .background(Slant().fill(Color.white.opacity(effect == number ? 0.45 : 0.18)))
                     }
@@ -74,7 +74,7 @@ struct AmbiView: View {
     @ViewBuilder private var picture: some View {
         if let effect {
             TimelineView(.periodic(from: .now, by: 0.1)) { context in
-                InteriorView(selected: nil, override: Effect.color(effect, context.date))
+                InteriorView(selected: nil, override: LightEffect.color(effect, context.date))
             }
         } else {
             InteriorView(selected: selected)

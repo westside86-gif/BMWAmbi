@@ -119,7 +119,7 @@ struct InteriorView: View {
 }
 
 // Eigene Effekte: Farbe zum Zeitpunkt t, die Farben verlaufen ineinander
-enum Effect {
+enum LightEffect {
     static let names = ["M-Farben", "Regenbogen", "Atmen"]
 
     static func rgb(_ number: Int, _ t: Double) -> (Double, Double, Double) {
@@ -197,7 +197,7 @@ final class LightController: NSObject, CBCentralManagerDelegate, CBPeripheralDel
         let source = DispatchSource.makeTimerSource(queue: queue)
         source.schedule(deadline: .now(), repeating: 0.12)
         source.setEventHandler {
-            let v = Effect.rgb(number, Date().timeIntervalSinceReferenceDate)
+            let v = LightEffect.rgb(number, Date().timeIntervalSinceReferenceDate)
             let level = min(max(UserDefaults.standard.object(forKey: "brightness") as? Double ?? 100, 10), 100) / 100
             let r = UInt8(v.0 * level), g = UInt8(v.1 * level), b = UInt8(v.2 * level)
             let list: [[UInt8]] = [[0x7B, 0xFF, 0x07, r, g, b, 0x00, 0xFF, 0xBF],
