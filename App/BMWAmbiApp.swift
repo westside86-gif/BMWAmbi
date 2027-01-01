@@ -20,7 +20,7 @@ struct AmbiView: View {
         ScrollView {
         VStack(alignment: .leading, spacing: 10) {
             header
-            InteriorView(selected: selected)
+            picture
                 .padding(.horizontal, -18)   // Bild über die ganze Breite
             Text("Farbe").font(.system(size: 17, weight: .bold))
             row(0)
@@ -55,6 +55,19 @@ struct AmbiView: View {
         // Farbe kann auch im Widget geändert worden sein
         .onChange(of: phase) {
             selected = AmbientStore.color
+        }
+    }
+
+    // Bei M-Farben wandert der Verlauf auch im Bild
+    @ViewBuilder private var picture: some View {
+        if selected == AmbientColor.effect {
+            TimelineView(.periodic(from: .now, by: 0.05)) { context in
+                InteriorView(selected: selected,
+                             shift: context.date.timeIntervalSinceReferenceDate
+                                 .truncatingRemainder(dividingBy: 4) / 4)
+            }
+        } else {
+            InteriorView(selected: selected)
         }
     }
 

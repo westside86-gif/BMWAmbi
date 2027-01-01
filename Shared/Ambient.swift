@@ -98,6 +98,7 @@ struct Slant: Shape {
 // Innenraum des E92; die Lichtebene wird in der gewählten Farbe darübergelegt
 struct InteriorView: View {
     let selected: Int?
+    var shift: Double = 0     // 0..<1: Lage des Verlaufs bei M-Farben
 
     var body: some View {
         if let photo = UIImage(named: "innenraum.jpg") {
@@ -108,12 +109,24 @@ struct InteriorView: View {
     }
 
     @ViewBuilder private var light: some View {
-        if let shown = AmbientColor.all.first(where: { $0.id == selected })?.color,
-           let layer = UIImage(named: "licht.png") {
-            Image(uiImage: layer).renderingMode(.template).resizable()
-                .foregroundStyle(shown)
-                .blendMode(.plusLighter)
+        if let layer = UIImage(named: "licht.png") {
+            let mask = Image(uiImage: layer).renderingMode(.template).resizable()
+            if selected == AmbientColor.effect {
+                mask.foregroundStyle(flow).blendMode(.plusLighter)
+            } else if let shown = AmbientColor.all.first(where: { $0.id == selected })?.color {
+                mask.foregroundStyle(shown).blendMode(.plusLighter)
+            }
         }
+    }
+
+    // Rot, Lila, Blau im Verlauf; doppelt so breit wie das Bild, damit er nahtlos wandern kann
+    private var flow: LinearGradient {
+        let red = Color(red: 1, green: 0, blue: 0)
+        let purple = Color(red: 0.59, green: 0, blue: 1)
+        let blue = Color(red: 0, green: 0.2, blue: 1)
+        return LinearGradient(colors: [red, purple, blue, purple, red, purple, blue, purple, red],
+                              startPoint: UnitPoint(x: shift - 1, y: 0.5),
+                              endPoint: UnitPoint(x: shift + 1, y: 0.5))
     }
 }
 
